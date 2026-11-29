@@ -16,6 +16,7 @@ import { buildDailyDocx, buildWeeklyDocx } from './lib/docx.mjs';
 import { mapSnapshot } from './lib/mapimg.mjs';
 import { driveEnabled, folderPath, upload } from './lib/drive.mjs';
 import { emailEnabled, sendEmail } from './lib/email.mjs';
+import { renderEmail, renderFindings } from './lib/email-html.mjs';
 
 const { values: args } = parseArgs({ options: {
   force: { type: 'string' }, date: { type: 'string' }, bloc: { type: 'string' }, 'dry-run': { type: 'boolean', default: false },
@@ -77,6 +78,10 @@ async function alreadySent(blocId, type, period) {
   // A manual test sent before the scheduled time does not count either.
   const { data } = await sb.from('reports').select('id, status, sent_at').eq('bloc_id', blocId).eq('type', type).eq('period', period).maybeSingle();
   if (!data || ['error', 'email_not_configured'].includes(data.status)) return false;
+  if (data.status === 'no_findings' && type === 'daily') {
+    const { count } = await obsQuery(blocId).select('id', { count: 'exact', head: true }).gte('created_at', startOfDay(period, TZ).toISOString()).lt('created_at', startOfDay(addDays(period, 1), TZ).toISOString());
+    if (count) return false; // findings arrived after the evening check: send now
+  }
   const due = { daily: settings.daily_time, weekly: settings.weekly_time }[type];
   if (due) { const p = zonedParts(new Date(data.sent_at), TZ); if (p.ymd === today && p.hh * 60 + p.mm < toMinutes(due)) return false; }
   return true;
@@ -148,18 +153,10 @@ async function dailyData(bloc, ymd) {
   return d;
 }
 
-function emailHtml(title, sub, paragraphs, extra = '') { // recipients never get Drive links (admin backup only)
-  const e = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  return `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#1E293B;max-width:640px;margin:auto;background:#F8FAFC;padding:24px">
-  <div style="background:#fff;border:1px solid #E2E8F0;border-top:4px solid #253C8D;border-radius:12px;padding:24px">
-  <h1 style="font-size:20px;margin:0 0 4px;color:#253C8D;font-family:Verdana,Arial,sans-serif">${e(title)}</h1><p style="margin:0 0 16px;color:#475569">${e(sub)}</p>
-  ${paragraphs.map((p, i) => `<p style="margin:0 0 10px;line-height:1.5;${i ? 'color:#475569' : ''}">${e(p)}</p>`).join('')}
-  ${extra}
-  ${extra}
-  <p style="margin:16px 0 0;color:#475569;font-size:13px">${e(tr('emailIntro'))}</p></div></div>`;
-}
+const emailHtml = (title, sub, paragraphs, extra = '') => renderEmail(tr, title, sub, paragraphs, extra);
+const findingsHtml = (d) => renderFindings(tr, d, fmtTime, person);
 
-async function deliver({ bloc, type, period, subject, title, sub, paragraphs, build, buildDocx, recipients }) {
+async function deliver({ bloc, type, period, subject, title, sub, paragraphs, build, buildDocx, recipients, emailExtra = '', skipEmail = '' }) {
   const formats = settings.report_formats || 'both';
   const wantPdf = formats !== 'docx', wantDocx = formats !== 'pdf';
   const base = `${bloc.name.replace(/\s+/g, '_')}_${type}_${period}`;
@@ -185,7 +182,8 @@ async function deliver({ bloc, type, period, subject, title, sub, paragraphs, bu
   }
   const to = recipients.map((r) => ({ email: r.email, name: r.name }));
   let status = 'sent', note = '';
-  if (!to.length) { status = 'no_recipients'; }
+  if (skipEmail) { status = skipEmail; } // e.g. no findings today: report archived, no e-mail
+  else if (!to.length) { status = 'no_recipients'; }
   else if (!emailEnabled) { status = 'email_not_configured'; }
   else {
     // Attach both files when they fit; otherwise the PDF first and the Word file in a second e-mail. No Drive links.
@@ -201,12 +199,12 @@ async function deliver({ bloc, type, period, subject, title, sub, paragraphs, bu
     }
     note = notes.join(' ');
     try {
-      await sendEmail({ to, subject, senderName: settings.sender_name, html: emailHtml(title, sub, [...paragraphs, ...notes]), attachments });
+      await sendEmail({ to, subject, senderName: settings.sender_name, html: emailHtml(title, sub, [...paragraphs, ...notes], emailExtra), attachments });
       if (wordSeparately) await sendEmail({ to, subject: `${subject} (Word)`, senderName: settings.sender_name, html: emailHtml(title, sub, [tr('emailIntro')]), attachments: [{ filename: `${base}.docx`, content: docx }] });
     } catch (err) { status = 'error'; note = err.message.slice(0, 500); log('email failed', err.message); }
   }
   await record({ bloc_id: bloc.id, type, period, pdf_link: pdfLink, docx_link: docxLink, recipients: to.map((x) => x.email), status, note, sent_at: new Date().toISOString() });
-  log(`${type} ${bloc.name} ${period}: ${status} → ${to.length} recipient(s)`);
+  log(`${type} ${bloc.name} ${period}: ${status}${status === 'sent' ? ` → ${to.length} recipient(s)` : ''}`);
   if (status === 'error') throw new Error(note);
   return { bloc: bloc.name, status, pdf_link: pdfLink, docx_link: docxLink };
 }
@@ -220,6 +218,7 @@ async function sendDaily(bloc, ymd) {
     ymdLabel: fmtYmd(ymd), generatedLabel: `${tr('generated')} ${fmtDateTime(new Date())}` };
   const recipients = must(await sb.from('bloc_recipients').select('*').eq('bloc_id', bloc.id).eq('daily', true));
   return deliver({ bloc, type: 'daily', period: ymd, recipients, buildDocx: () => buildDailyDocx(d, ctx),
+    emailExtra: findingsHtml(d), skipEmail: d.today.length ? '' : 'no_findings',
     subject: `${tr.only(langs[0])('daily')} – ${bloc.name} – ${fmtYmd(ymd)}${d.noInput ? ' – ' + tr.only(langs[0])('noInputTitle') : ''}`,
     title: tr('daily'), sub: `${bloc.name} · ${fmtYmd(ymd)}`, paragraphs: trs.map((t) => t.summaryDaily),
     build: (opts) => buildDailyPdf(d, ctx, opts) });

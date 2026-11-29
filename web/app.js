@@ -960,7 +960,7 @@ async function bindGenReport(pane) {
     if (error) { list.innerHTML = `<p class="small muted">${esc(t('genNeedsSetup'))}</p>`; return false; }
     list.innerHTML = (data || []).length ? `<ul class="req-list">${data.map((r) => {
       const st = { queued: t('stQueued'), running: t('stRunning'), done: t('stDone'), error: t('stError') }[r.status] || r.status;
-      const links = (r.result || []).map((x) => `<span class="req-res">${esc(x.bloc)}: ${x.pdf_link ? `<a href="${esc(x.pdf_link)}" target="_blank" rel="noopener">PDF</a>` : ''}${x.pdf_link && x.docx_link ? ' · ' : ''}${x.docx_link ? `<a href="${esc(x.docx_link)}" target="_blank" rel="noopener">Word</a>` : ''}${x.status === 'sent' ? ` · ${esc(t('emailed'))}` : ''}${x.status === 'no_recipients' ? ` · ${esc(t('noRecipientsShort'))}` : ''}</span>`).join('');
+      const links = (r.result || []).map((x) => `<span class="req-res">${esc(x.bloc)}: ${x.pdf_link ? `<a href="${esc(x.pdf_link)}" target="_blank" rel="noopener">PDF</a>` : ''}${x.pdf_link && x.docx_link ? ' · ' : ''}${x.docx_link ? `<a href="${esc(x.docx_link)}" target="_blank" rel="noopener">Word</a>` : ''}${x.status === 'sent' ? ` · ${esc(t('emailed'))}` : ''}${x.status === 'no_recipients' ? ` · ${esc(t('noRecipientsShort'))}` : ''}${x.status === 'no_findings' ? ` · ${esc(t('stNoFindings'))}` : ''}</span>`).join('');
       return `<li><span class="badge ${r.status === 'done' ? 'st-closed' : r.status === 'error' ? 'sev-critical' : 'st-open'}">${esc(st)}</span>
         <span>${esc(r.type === 'weekly' ? t('weekly') : t('daily'))} · ${esc(r.bloc_id ? blocName(r.bloc_id) : t('allBlocs'))} · ${esc(r.period_date)}${r.send_email ? ` · ${esc(t('emailed'))}` : ''}</span>
         ${links ? `<span class="req-links">${links}</span>` : ''}${r.status === 'error' && r.error ? `<span class="small" style="color:var(--danger)">${esc(r.error.slice(0, 160))}</span>` : ''}</li>`;
@@ -983,7 +983,7 @@ async function adminReports(pane) {
   if (error) throw error;
   pane.innerHTML = `${genReportCard()}
     <div class="card" style="overflow-x:auto"><table class="table"><thead><tr><th>${esc(t('sentAt'))}</th><th>${esc(t('bloc'))}</th><th>${esc(t('type'))}</th><th>${esc(t('period'))}</th><th>${esc(t('recipients'))}</th><th>${esc(t('files'))}</th></tr></thead><tbody>
-    ${(data || []).length ? data.map((r) => `<tr><td>${esc(fmtDateTime(r.sent_at))}</td><td>${esc(blocName(r.bloc_id))}</td><td>${esc(r.type)}${r.status !== 'sent' ? ` <span class="badge sev-high">${esc(r.status)}</span>` : ''}</td><td>${esc(r.period)}</td>
+    ${(data || []).length ? data.map((r) => `<tr><td>${esc(fmtDateTime(r.sent_at))}</td><td>${esc(blocName(r.bloc_id))}</td><td>${esc(r.type)}${r.status !== 'sent' ? ` <span class="badge ${r.status === 'no_findings' ? 'st-open' : 'sev-high'}">${esc({ no_findings: t('stNoFindings'), no_recipients: t('noRecipientsShort'), error: t('stError') }[r.status] || r.status)}</span>` : ''}</td><td>${esc(r.period)}</td>
       <td class="small">${esc((r.recipients || []).join(', '))}${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : ''}</td>
       <td class="nowrap">${r.pdf_link ? `<a href="${esc(r.pdf_link)}" target="_blank" rel="noopener">PDF</a>` : ''}${r.docx_link ? ` · <a href="${esc(r.docx_link)}" target="_blank" rel="noopener">Word</a>` : ''}</td></tr>`).join('')
       : `<tr><td colspan="6" class="muted">${esc(t('none'))}</td></tr>`}</tbody></table></div>
