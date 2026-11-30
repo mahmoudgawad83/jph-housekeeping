@@ -46,6 +46,7 @@ const now = new Date();
 const loc = zonedParts(now, TZ);
 const today = args.date || loc.ymd;
 const nowMin = loc.hh * 60 + loc.mm;
+const AUTO_REPORTS = settings.auto_reports === true; // off unless the column exists and is true
 const langs = settings.report_language === 'both' ? ['fr', 'en'] : [settings.report_language];
 const tr = makeTr(settings.report_language, settings);
 const fmtTime = (iso) => fmtLocal(iso, TZ);
@@ -313,6 +314,8 @@ if (args.force === 'daily') {
   const dailyMin = toMinutes(settings.daily_time), weeklyMin = toMinutes(settings.weekly_time), warnMin = toMinutes(settings.no_input_time);
   for (const b of blocs) {
     if (nowMin >= warnMin && nowMin < dailyMin) await attempt(`no-input ${b.name}`, () => noInputCheck(b));
+    // Reports are sent by hand from Admin › Reports (decision 30 Nov 2026). Automatic sending only if settings.auto_reports = true.
+    if (!AUTO_REPORTS) continue;
     if (nowMin >= dailyMin && !(await alreadySent(b.id, 'daily', today))) await attempt(`daily ${b.name}`, () => sendDaily(b, today));
     if (loc.weekday === settings.weekly_day && nowMin >= weeklyMin) {
       const period = `${addDays(today, -7)}_${addDays(today, -1)}`;

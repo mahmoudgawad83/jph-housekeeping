@@ -59,6 +59,7 @@ Build and deploy it end to end: create the repo, push code, set up hosting, data
 - Defaults in use until the admin changes them in the Admin page: sender "JPH Housekeeping"; weekly report Monday 08:00 covering the previous 7 days; reports in French + English; categories spillage, waste, obstruction, leak, dust, equipment left, cleanliness OK, other; severities low/medium/high/critical; "no input" warning at 14:00.
 - Google Drive uses an OAuth refresh token (scope drive.file) instead of a service account: service accounts have no storage quota in a personal Google Drive.
 - Usernames are mapped to internal addresses `<username>@jph.local` in Supabase Auth; users are created by the admin via the `admin_create_user` SQL function (no e-mail involved).
+- Reports are sent MANUALLY (Admin › Reports › Generate, once daily and once weekly) since 30 Nov 2026; the hourly run only archives, cleans up and sends the no-input warning. Automatic daily/weekly sending returns if `settings.auto_reports` = true (`supabase/auto-reports.sql`).
 - Scheduler: GitHub Actions hourly (`.github/workflows/reports.yml`); the script checks the local time in Africa/Casablanca.
 - Design system: `design-system/MASTER.md` (from the ui-ux-pro-max skill data).
 - Layout: `web/` = PWA front end (GitHub Pages), `supabase/` = SQL, `jobs/` = report engine, `docs/SETUP.md` = setup guide.
