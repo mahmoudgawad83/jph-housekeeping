@@ -959,13 +959,14 @@ async function bindGenReport(pane) {
     const { data, error } = await sb.from('report_requests').select('*').order('created_at', { ascending: false }).limit(5);
     if (error) { list.innerHTML = `<p class="small muted">${esc(t('genNeedsSetup'))}</p>`; return false; }
     list.innerHTML = (data || []).length ? `<ul class="req-list">${data.map((r) => {
-      const st = { queued: t('stQueued'), running: t('stRunning'), done: t('stDone'), error: t('stError') }[r.status] || r.status;
+      const stale = r.status === 'queued' && Date.now() - new Date(r.created_at).getTime() > 5 * 60000; // nobody picked it up
+      const st = stale ? t('stNoAnswer') : ({ queued: t('stQueued'), running: t('stRunning'), done: t('stDone'), error: t('stError') }[r.status] || r.status);
       const links = (r.result || []).map((x) => `<span class="req-res">${esc(x.bloc)}: ${x.pdf_link ? `<a href="${esc(x.pdf_link)}" target="_blank" rel="noopener">PDF</a>` : ''}${x.pdf_link && x.docx_link ? ' · ' : ''}${x.docx_link ? `<a href="${esc(x.docx_link)}" target="_blank" rel="noopener">Word</a>` : ''}${x.status === 'sent' ? ` · ${esc(t('emailed'))}` : ''}${x.status === 'no_recipients' ? ` · ${esc(t('noRecipientsShort'))}` : ''}${x.status === 'no_findings' ? ` · ${esc(t('stNoFindings'))}` : ''}</span>`).join('');
-      return `<li><span class="badge ${r.status === 'done' ? 'st-closed' : r.status === 'error' ? 'sev-critical' : 'st-open'}">${esc(st)}</span>
+      return `<li><span class="badge ${r.status === 'done' ? 'st-closed' : r.status === 'error' || stale ? 'sev-critical' : 'st-open'}">${esc(st)}</span>
         <span>${esc(r.type === 'weekly' ? t('weekly') : t('daily'))} · ${esc(r.bloc_id ? blocName(r.bloc_id) : t('allBlocs'))} · ${esc(r.period_date)}${r.send_email ? ` · ${esc(t('emailed'))}` : ''}</span>
-        ${links ? `<span class="req-links">${links}</span>` : ''}${r.status === 'error' && r.error ? `<span class="small" style="color:var(--danger)">${esc(r.error.slice(0, 160))}</span>` : ''}</li>`;
+        ${links ? `<span class="req-links">${links}</span>` : ''}${r.status === 'error' && r.error ? `<span class="small" style="color:var(--danger)">${esc(r.error.slice(0, 160))}</span>` : ''}${stale ? `<span class="small" style="color:var(--danger)">${esc(t('noAnswerHelp'))}</span>` : ''}</li>`;
     }).join('')}</ul>` : '';
-    return (data || []).some((r) => r.status === 'queued' || r.status === 'running');
+    return (data || []).some((r) => (r.status === 'queued' && Date.now() - new Date(r.created_at).getTime() < 5 * 60000) || r.status === 'running');
   };
   const poll = async () => { clearTimeout(timer); if (!document.body.contains(list)) return; if (await show()) timer = setTimeout(poll, 6000); };
   poll();
