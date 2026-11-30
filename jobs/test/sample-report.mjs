@@ -62,8 +62,9 @@ week.forEach((o) => (o.localDay = o.created_at.slice(0, 10)));
 const closedInWeek = [{ ...today[4], closed_at: new Date(Date.parse(today[4].created_at) + 5 * 3600000).toISOString() }];
 const stats = weeklyStats(week, today.slice(0, 5), closedInWeek, days);
 const wtrs = ['fr', 'en'].map((l) => { const t = makeTr(l, settings); t.summaryWeekly = weeklySummary(stats, hotspots, 6, t); return t; });
-const wpdf = await buildWeeklyPdf({ stats, hotspots, openNow: 6, openList: carried, mapImg: d.mapImg },
+const wk = { stats, hotspots, openNow: 6, openList: carried, mapImg: d.mapImg, photoList: [...today, ...carried], photoTotal: today.length + carried.length + 3 };
+const wpdf = await buildWeeklyPdf(wk,
   { ...ctx, trs: wtrs, periodLabel: '18/11/2026 – 24/11/2026' });
 await fs.writeFile('out/sample-weekly.pdf', wpdf);
 console.log('weekly', wpdf.length, 'bytes');
-const wdocx = await buildWeeklyDocx({ stats, hotspots, openNow: 6, openList: carried, mapImg: d.mapImg }, { ...ctx, trs: wtrs, periodLabel: '18/11/2026 – 24/11/2026' }); await fs.writeFile('out/sample-weekly.docx', wdocx); console.log('weekly docx', wdocx.length, 'bytes');
+const wdocx = await buildWeeklyDocx(wk, { ...ctx, trs: wtrs, periodLabel: '18/11/2026 – 24/11/2026' }); await fs.writeFile('out/sample-weekly.docx', wdocx); console.log('weekly docx', wdocx.length, 'bytes');

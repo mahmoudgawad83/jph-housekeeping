@@ -169,5 +169,25 @@ export async function buildWeeklyDocx(w, ctx) {
   if (w.mapImg) children.push(h2(tr('map')), p(await img(w.mapImg, 620, 80), { align: AlignmentType.CENTER }));
   if (w.openList.length) children.push(h2(tr('carried')), table([tr('date'), tr('area'), tr('category'), tr('severity'), tr('supervisor')],
     w.openList.map((o) => [ctx.fmtDateTime(o.created_at), o.area, tr.cat(o.category), tr.sev(o.severity), person(o.supervisor_id)]), [2, 3, 3, 2, 3]));
+  if (w.photoList?.length) {
+    children.push(h2(`${tr('weekPhotos')} (${w.photoList.length}${w.photoTotal > w.photoList.length ? ` / ${w.photoTotal}` : ''})`));
+    const cw = Math.floor(PAGE_W / 3), rows = [];
+    for (let i = 0; i < w.photoList.length; i += 3) {
+      const cells = [];
+      for (const o of w.photoList.slice(i, i + 3)) {
+        const buf = ctx.photos?.get(o.temp_photo_path);
+        let pic; try { pic = buf ? p(await img(buf, 190, 62), { after: 40 }) : p(t(tr('photoArchived'), { size: 14, color: GREY }), { after: 40 }); } catch { pic = p(t('—')); }
+        cells.push(cell([pic,
+          p(t(o.area || tr.cat(o.category), { bold: true, size: 17, color: NAVY }), { after: 10 }),
+          p(t(`${ctx.fmtDateTime(o.created_at)} · ${tr.cat(o.category)}`, { size: 15, color: GREY }), { after: 10 }),
+          p([sevChip(tr, o.severity), t('  '), t(o.status === 'closed' ? tr('closed') : tr('open'), { size: 15, bold: true, color: o.status === 'closed' ? '166534' : '1E40AF' })], { after: 0 }),
+        ], { width: cw, valign: VerticalAlign.TOP }));
+      }
+      while (cells.length < 3) cells.push(cell(p(''), { width: cw }));
+      rows.push(new TableRow({ cantSplit: true, children: cells }));
+    }
+    children.push(new Table({ width: { size: cw * 3, type: WidthType.DXA }, columnWidths: [cw, cw, cw], borders: gridBorders, rows }));
+    if (w.photoTotal > w.photoList.length) children.push(p(t(tr('morePhotos', { n: w.photoTotal - w.photoList.length }), { size: 16, color: GREY })));
+  }
   return Packer.toBuffer(doc(children, ctx, `${title} · ${bloc.name} · ${periodLabel}`));
 }

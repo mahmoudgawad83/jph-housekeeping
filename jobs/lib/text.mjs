@@ -45,6 +45,8 @@ const W = {
   emailIntro: ['Veuillez trouver ci-joint le rapport.', 'Please find the report attached.'],
   emailDrive: ['Copie archivée sur Google Drive', 'Archived copy in Google Drive'],
   wordLink: ['Rapport Word (Google Drive)', 'Word report (Google Drive)'],
+  weekPhotos: ['Photos de la semaine', 'Photos of the week'],
+  morePhotos: ['{n} autre(s) photo(s) archivée(s), non affichée(s) dans ce rapport.', '{n} more photo(s) archived, not shown in this report.'],
   findingsToday: ['Constats du jour', 'Today’s findings'],
   pdfTooBig: ['Le PDF est trop volumineux pour l’e-mail ; demandez une copie à l’administrateur.', 'The PDF is too large for e-mail; please ask the administrator for a copy.'],
   wordFollows: ['Le rapport Word suit dans un second e-mail.', 'The Word report follows in a second e-mail.'],

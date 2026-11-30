@@ -244,13 +244,19 @@ async function sendWeekly(bloc, ymd) {
     { lat: bloc.center_lat, lng: bloc.center_lng, zoom: bloc.zoom }).catch(() => null);
   const period = `${startY}_${addDays(endY, -1)}`;
   const periodLabel = `${fmtYmd(startY)} – ${fmtYmd(addDays(endY, -1))}`;
-  const ctx = { tr, trs, bloc, settings, person, fmtDateTime, periodLabel, brand: await loadBrand(), generatedLabel: `${tr('generated')} ${fmtDateTime(new Date())}` };
+  // Photos of the week: up to 48, most severe first, then by date.
+  const rank = { critical: 0, high: 1, medium: 2, low: 3 };
+  const withPhoto = week.filter((o) => o.temp_photo_path).sort((a, b) => (rank[a.severity] ?? 4) - (rank[b.severity] ?? 4) || a.created_at.localeCompare(b.created_at));
+  const photoList = withPhoto.slice(0, 48).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const photos = new Map();
+  for (const o of photoList) photos.set(o.temp_photo_path, await download(o.temp_photo_path));
+  const ctx = { tr, trs, bloc, settings, person, fmtDateTime, periodLabel, photos, brand: await loadBrand(), generatedLabel: `${tr('generated')} ${fmtDateTime(new Date())}` };
   const recipients = must(await sb.from('bloc_recipients').select('*').eq('bloc_id', bloc.id).eq('weekly', true));
-  const wdata = { stats, hotspots, openNow: openList.length, openList: openList.slice(0, 60), mapImg };
+  const wdata = { stats, hotspots, openNow: openList.length, openList: openList.slice(0, 60), mapImg, photoList, photoTotal: week.length };
   return deliver({ bloc, type: 'weekly', period, recipients, buildDocx: () => buildWeeklyDocx(wdata, ctx),
     subject: `${tr.only(langs[0])('weekly')} – ${bloc.name} – ${periodLabel}`,
     title: tr('weekly'), sub: `${bloc.name} · ${periodLabel}`, paragraphs: trs.map((t) => t.summaryWeekly),
-    build: () => buildWeeklyPdf({ stats, hotspots, openNow: openList.length, openList: openList.slice(0, 60), mapImg }, ctx) });
+    build: () => buildWeeklyPdf(wdata, ctx) });
 }
 
 // ───────── 4. "No input" warning ─────────

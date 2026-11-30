@@ -248,6 +248,38 @@ export async function buildDailyPdf(d, ctx, photoOpts = { px: 900, q: 70 }) {
   return toBuffer(doc);
 }
 
+// "Photos of the week": 3 per row, each with area, date/time, category, severity and status.
+async function photoGrid(doc, w, ctx) {
+  const { tr, photos } = ctx;
+  doc.addPage();
+  h2(doc, `${tr('weekPhotos')} (${w.photoList.length}${w.photoTotal > w.photoList.length ? ` / ${w.photoTotal}` : ''})`);
+  const cols = 3, gap = 12, cw = (W - gap * (cols - 1)) / cols, ih = cw * 0.72, cardH = ih + 78;
+  let rowY = doc.y;
+  for (let i = 0; i < w.photoList.length; i++) {
+    const o = w.photoList[i], c = i % cols;
+    if (c === 0) { ensure(doc, cardH + 6); rowY = doc.y; } // every card of a row starts at the same height
+    const x = M + c * (cw + gap), y = rowY;
+    doc.roundedRect(x, y, cw, cardH, 6).lineWidth(0.6).strokeColor(C.border).stroke();
+    const buf = photos.get(o.temp_photo_path);
+    if (buf) {
+      try {
+        doc.save(); doc.roundedRect(x, y, cw, ih, 6).clip();
+        doc.image(await photo(buf, 520, 62), x, y, { cover: [cw, ih], align: 'center', valign: 'center' }); doc.restore();
+      } catch { doc.rect(x, y, cw, ih).fill(C.muted); }
+    } else { doc.rect(x, y, cw, ih).fill(C.muted); doc.font('Helvetica').fontSize(8).fillColor(C.text2).text(tr('photoArchived'), x, y + ih / 2 - 4, { width: cw, align: 'center' }); }
+    const tx = x + 7, tw = cw - 14;
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(C.text).text(o.area || tr.cat(o.category), tx, y + ih + 6, { width: tw, height: 11, ellipsis: true, lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor(C.text2).text(`${ctx.fmtDateTime(o.created_at)} · ${tr.cat(o.category)}`, tx, y + ih + 19, { width: tw, height: 10, ellipsis: true, lineBreak: false });
+    sevChip(doc, tx, y + ih + 33, o.severity, tr.sev(o.severity));
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(o.status === 'closed' ? '#166534' : '#1E40AF')
+      .text(o.status === 'closed' ? tr('closed') : tr('open'), tx, y + ih + 52, { width: tw, height: 10, lineBreak: false });
+    if (c === cols - 1 || i === w.photoList.length - 1) { doc.y = y + cardH + gap; doc.x = M; }
+  }
+  if (w.photoTotal > w.photoList.length) {
+    doc.font('Helvetica').fontSize(9).fillColor(C.text2).text(tr('morePhotos', { n: w.photoTotal - w.photoList.length }), M, doc.y, { width: W });
+  }
+}
+
 export async function buildWeeklyPdf(w, ctx) {
   const { tr, trs, bloc, periodLabel, generatedLabel, person } = ctx;
   const doc = newDoc(ctx.brand, `${tr.only(tr.language === 'en' ? 'en' : 'fr')('weekly')} · ${bloc.name} · ${periodLabel}`);
@@ -289,6 +321,7 @@ export async function buildWeeklyPdf(w, ctx) {
       w.openList.map((o) => [ctx.fmtDateTime(o.created_at), o.area, tr.cat(o.category), tr.sev(o.severity), person(o.supervisor_id)]),
       { widths: [80, 130, 110, 80, W - 400] });
   }
+  if (w.photoList?.length) await photoGrid(doc, w, ctx);
   footer(doc, `${bloc.name} · ${generatedLabel}`, tr);
   return toBuffer(doc);
 }
