@@ -193,7 +193,7 @@ begin
     raise exception 'You cannot remove your own admin access';
   end if;
   update public.profiles set full_name = p_full_name, role = p_role, active = p_active where id = p_user;
-  update auth.users set banned_until = case when p_active then null else 'infinity'::timestamptz end
+  update auth.users set banned_until = case when p_active then null else '2999-12-31'::timestamptz end
   where id = p_user;
 end $$;
 
@@ -462,6 +462,12 @@ end $$;
 drop trigger if exists profiles_protect_last_admin on public.profiles;
 create trigger profiles_protect_last_admin before update or delete on public.profiles
 for each row execute function public.protect_last_admin();
+
+
+-- ───────────────────────── Deactivated users: clear sign-in refusal ─────────────────────────
+-- 'infinity' as ban date makes the sign-in service fail with "Database error querying schema";
+-- a far-future date gives the normal "user is banned" refusal instead.
+update auth.users set banned_until = '2999-12-31'::timestamptz where banned_until = 'infinity'::timestamptz;
 
 -- Grants for the RPCs
 revoke execute on function public.admin_create_user(text,text,text,text) from public, anon;

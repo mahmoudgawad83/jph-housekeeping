@@ -283,7 +283,7 @@ function renderLogin() {
     await busy(btn, async () => {
       const { data, error } = await sb.auth.signInWithPassword({ email: usernameEmail(fd.get('username')), password: fd.get('password') });
       if (error) {
-        err.textContent = /invalid login credentials/i.test(error.message) ? t('badLogin') : t('error', { m: error.message });
+        err.textContent = /invalid login credentials/i.test(error.message) ? t('badLogin') : /banned|querying schema/i.test(error.message) ? t('accountDisabled') : t('error', { m: error.message });
         return;
       }
       state.session = data.session; state.profile = null;
