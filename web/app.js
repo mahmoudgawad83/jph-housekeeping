@@ -1070,6 +1070,65 @@ function saveBlob(blob, name) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// ───────── Drive viewer: admins open archived files through the app (no Google sign-in) ─────────
+const DRIVE_FN = `${SUPABASE_URL}/functions/v1/drive-file`;
+function driveTarget(href) {
+  let m = href.match(/\/folders\/([\w-]{10,})/); if (m) return { folder: m[1] };
+  m = href.match(/\/file\/d\/([\w-]{10,})/) || href.match(/[?&]id=([\w-]{10,})/) || href.match(/\/document\/d\/([\w-]{10,})/);
+  return m ? { id: m[1] } : null;
+}
+async function driveFetch(qs) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch(`${DRIVE_FN}?${qs}`, { headers: { Authorization: `Bearer ${data.session?.access_token || ''}`, apikey: SUPABASE_ANON_KEY } });
+  if (r.status === 404 && !(r.headers.get('content-type') || '').includes('json')) throw new Error(t('driveViewerMissing'));
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error || m; } catch { /* not json */ } throw new Error(r.status === 404 ? t('driveViewerMissing') : m); }
+  return r;
+}
+function viewer(inner) {
+  document.getElementById('viewer')?.remove();
+  const v = document.createElement('div'); v.id = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true');
+  v.innerHTML = `<div class="viewer-bar"><button class="btn" id="vClose">${icon('back')}${esc(t('close'))}</button></div><div class="viewer-body">${inner}</div>`;
+  document.body.appendChild(v);
+  const close = () => { v.querySelectorAll('img[src^="blob:"]').forEach((i) => URL.revokeObjectURL(i.src)); v.remove(); };
+  v.querySelector('#vClose').onclick = close;
+  v.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  v.querySelector('#vClose').focus();
+  return v;
+}
+async function openDriveFile(id) {
+  const v = viewer(`<p class="muted">${esc(t('opening'))}</p>`);
+  try {
+    const r = await driveFetch(`id=${encodeURIComponent(id)}`);
+    const blob = await r.blob();
+    const name = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'file';
+    const url = URL.createObjectURL(blob);
+    if (blob.type.startsWith('image/')) {
+      v.querySelector('.viewer-body').innerHTML = `<img src="${url}" alt="${esc(name)}"><p class="small muted">${esc(name)}</p>`;
+    } else {
+      // PDF and Word: download / open with the phone's own viewer
+      v.querySelector('.viewer-body').innerHTML = `<p>${esc(name)}</p><a class="btn primary" href="${url}" download="${esc(name)}">${icon('download')}${esc(t('openFile'))}</a>`;
+      v.querySelector('a[download]').click();
+    }
+  } catch (e) { v.querySelector('.viewer-body').innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
+}
+async function openDriveFolder(id, title) {
+  const v = viewer(`<p class="muted">${esc(t('opening'))}</p>`);
+  try {
+    const { files } = await (await driveFetch(`folder=${encodeURIComponent(id)}`)).json();
+    v.querySelector('.viewer-body').innerHTML = `<h2 class="st-h">${icon('layers')}${esc(title || 'Google Drive')}</h2>` + (files.length
+      ? `<ul class="drive-list">${files.map((f) => { const isDir = f.mimeType === 'application/vnd.google-apps.folder';
+          return `<li><a href="https://drive.google.com/${isDir ? 'drive/folders' : 'file/d'}/${esc(f.id)}${isDir ? '' : '/view'}" data-title="${esc(f.name)}">${icon(isDir ? 'layers' : /image/.test(f.mimeType) ? 'image' : 'file')}<span class="grow">${esc(f.name)}</span><span class="small muted">${esc(fmtDateTime(f.modifiedTime))}</span></a></li>`; }).join('')}</ul>`
+      : `<p class="muted">${esc(t('folderEmpty'))}</p>`);
+  } catch (e) { v.querySelector('.viewer-body').innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href*="drive.google.com"], a[href*="docs.google.com"]');
+  if (!a || !isAdmin()) return;
+  const tg = driveTarget(a.href); if (!tg) return;
+  e.preventDefault();
+  if (tg.folder) openDriveFolder(tg.folder, a.dataset.title || a.textContent.trim()); else openDriveFile(tg.id);
+});
+
 // ───────── Boot ─────────
 window.addEventListener('online', () => route());
 window.addEventListener('offline', () => route());
