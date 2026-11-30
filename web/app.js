@@ -945,7 +945,7 @@ function genReportCard() {
         <option value="daily">${esc(t('daily'))}</option><option value="weekly">${esc(t('weekly'))}</option></select></label>
       <label class="field"><span class="lbl">${esc(t('reportDate'))}</span><input class="input" type="date" name="date" value="${today}" max="${today}" required>
         <span class="hint" id="genHint">${esc(t('dailyHint'))}</span></label>
-      <label class="check" style="align-self:end"><input type="checkbox" name="send">${esc(t('sendToRecipients'))}</label>
+      <label class="check" style="align-self:end"><input type="checkbox" name="send" checked>${esc(t('sendToRecipients'))}</label>
     </div>
     <div class="row"><button class="btn primary" type="submit">${icon('file')}${esc(t('generate'))}</button></div>
     <div id="genList"></div></form>`;

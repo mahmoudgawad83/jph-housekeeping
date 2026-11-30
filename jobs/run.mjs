@@ -218,7 +218,8 @@ async function sendDaily(bloc, ymd) {
     ymdLabel: fmtYmd(ymd), generatedLabel: `${tr('generated')} ${fmtDateTime(new Date())}` };
   const recipients = must(await sb.from('bloc_recipients').select('*').eq('bloc_id', bloc.id).eq('daily', true));
   return deliver({ bloc, type: 'daily', period: ymd, recipients, buildDocx: () => buildDailyDocx(d, ctx),
-    emailExtra: findingsHtml(d), skipEmail: d.today.length ? '' : 'no_findings',
+    // No findings → no e-mail, but only for the automatic evening run: a report asked for by hand is always sent.
+    emailExtra: findingsHtml(d), skipEmail: d.today.length || args.force ? '' : 'no_findings',
     subject: `${tr.only(langs[0])('daily')} – ${bloc.name} – ${fmtYmd(ymd)}${d.noInput ? ' – ' + tr.only(langs[0])('noInputTitle') : ''}`,
     title: tr('daily'), sub: `${bloc.name} · ${fmtYmd(ymd)}`, paragraphs: trs.map((t) => t.summaryDaily),
     build: (opts) => buildDailyPdf(d, ctx, opts) });
