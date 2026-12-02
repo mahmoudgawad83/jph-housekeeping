@@ -21,6 +21,7 @@ const ICONS = {
   // Custom two-tone line icons (24px grid, 1.8 stroke): an outline plus a soft "tone" fill.
   camera: '<rect class="tone" x="3" y="7" width="18" height="13" rx="3"/><path d="M8.5 7 10 4.5h4L15.5 7H18a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3z"/><circle cx="12" cy="13" r="3.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  key: '<circle class="tone" cx="8" cy="14" r="4.5"/><circle cx="8" cy="14" r="4.5"/><path d="m11.2 10.8 8.3-8.3M16.5 5.5l2.5 2.5M14 8l2 2"/>',
   more: '<circle class="tone" cx="12" cy="12" r="9"/><circle cx="7.5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="16.5" cy="12" r="1.1"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   pin: '<path class="tone" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/>',
@@ -168,7 +169,7 @@ async function loadContext() {
     sb.from('settings').select('*').eq('id', 1).single(),
     sb.from('blocs').select('*').order('id'),
     sb.from('bloc_supervisors').select('bloc_id').eq('user_id', uid),
-    sb.from('profiles').select('id, username, full_name, role, active'),
+    sb.from('profiles').select('*'),
   ]);
   const profile = profileRes.data, settings = settingsRes.data, blocs = blocsRes.data, mine = mineRes.data, people = peopleRes.data;
   const firstErr = [profileRes, settingsRes, blocsRes, mineRes, peopleRes].find((r) => r.error)?.error;
@@ -202,6 +203,8 @@ async function route() {
       return renderLogin();
     }
   }
+  if (state.profile.must_change_password) return renderPassword(true);
+  if (h.startsWith('#/password')) return renderPassword(false);
   if (h.startsWith('#/new')) return renderNew();
   if (h.startsWith('#/open')) { state.filter = 'open'; return renderMap(); }
   if (h.startsWith('#/stats')) return renderStats();
@@ -245,6 +248,7 @@ function topbar({ backTo, title } = {}) {
         <div class="lang-row" role="group" aria-label="Language">${LANGS.map((l) => `<button class="btn ghost" data-lang="${l}" lang="${l}" aria-pressed="${l === getLang()}">${LANG_NAMES[l]}</button>`).join('')}</div>
         <a class="btn ghost block" href="#/" style="justify-content:flex-start;text-decoration:none">${icon('pin')}${esc(t('map'))}</a>
         ${isAdmin() ? `<a class="btn ghost block" href="#/admin" style="justify-content:flex-start;text-decoration:none">${icon('shield')}${esc(t('admin'))}</a>` : ''}
+        <a class="btn ghost block" href="#/password" style="justify-content:flex-start;text-decoration:none">${icon('key')}${esc(t('changePw'))}</a>
         <button class="btn ghost block" data-act="logout">${icon('logout')}${esc(t('signOut'))}</button>
       </div>
     </div>
@@ -271,10 +275,29 @@ function renderLogin() {
       <input class="input" name="password" type="password" autocomplete="current-password" required></label>
     <p class="err small" id="loginErr" role="alert" style="color:var(--danger)"></p>
     <button class="btn primary block" type="submit">${esc(t('signIn'))}</button>
+    <button class="btn ghost block" type="button" id="forgotBtn" aria-expanded="false" aria-controls="forgotBox">${icon('key')}${esc(t('forgotPw'))}</button>
+    <div class="stack" id="forgotBox" hidden>
+      <p class="small muted">${esc(t('forgotHelp'))}</p>
+      <label class="field"><span class="lbl">${esc(t('username'))}</span>
+        <input class="input" id="forgotUser" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <button class="btn block" type="button" id="forgotSend">${esc(t('sendRequest'))}</button>
+      <p class="small" id="forgotMsg" role="status"></p>
+    </div>
     <div class="lang-row" role="group" aria-label="Language">${LANGS.map((l) => `<button class="btn ghost" type="button" data-lang="${l}" lang="${l}" aria-pressed="${l === getLang()}">${LANG_NAMES[l]}</button>`).join('')}</div>
   </form></main>`;
   $app.querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => { setLang(b.dataset.lang); renderLogin(); }));
   if (state.loginError) document.getElementById('loginErr').textContent = state.loginError;
+  const fBtn = document.getElementById('forgotBtn'), fBox = document.getElementById('forgotBox');
+  fBtn.onclick = () => {
+    fBox.hidden = !fBox.hidden; fBtn.setAttribute('aria-expanded', String(!fBox.hidden));
+    const u = document.getElementById('forgotUser'); if (!u.value) u.value = document.querySelector('#loginForm [name=username]').value; if (!fBox.hidden) u.focus();
+  };
+  document.getElementById('forgotSend').onclick = (e) => busy(e.currentTarget, async () => {
+    const u = document.getElementById('forgotUser').value.trim(), msg = document.getElementById('forgotMsg');
+    if (!u) { msg.textContent = t('enterUsername'); return; }
+    const { error } = await sb.rpc('request_password_reset', { p_username: u });
+    msg.textContent = error ? t('error', { m: error.message }) : t('resetRequested');
+  });
   const form = document.getElementById('loginForm');
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -289,6 +312,47 @@ function renderLogin() {
       state.session = data.session; state.profile = null;
       if (location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');
       await route();
+    });
+  };
+}
+
+// ───────── Change my password (also forced after an admin sets a temporary one) ─────────
+function renderPassword(forced) {
+  const head = forced
+    ? `<main id="main" class="login"><form class="card stack" id="pwForm" novalidate>
+        <div class="login-brand"><img src="brand/jesa-logo.png" alt="JESA" width="379" height="88"><h1>${esc(t('changePw'))}</h1></div>
+        <p class="small" role="status">${esc(t('mustChangePw'))}</p>`
+    : topbar({ backTo: '#/', title: t('changePw') }) + `<main id="main" class="page"><form class="card stack" id="pwForm" novalidate>`;
+  $app.innerHTML = head + `
+      <label class="field"><span class="lbl">${esc(t(forced ? 'tempPw' : 'currentPw'))}</span>
+        <input class="input" name="cur" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span class="lbl">${esc(t('newPassword'))}</span>
+        <input class="input" name="pw1" type="password" autocomplete="new-password" minlength="8" required><span class="hint">${esc(t('pwRule'))}</span></label>
+      <label class="field"><span class="lbl">${esc(t('confirmPw'))}</span>
+        <input class="input" name="pw2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="err small" id="pwErr" role="alert" style="color:var(--danger)"></p>
+      <button class="btn primary block" type="submit">${icon('check')}${esc(t('save'))}</button>
+      ${forced ? `<button class="btn ghost block" type="button" data-act="logout">${icon('logout')}${esc(t('signOut'))}</button>` : ''}
+    </form></main>${forced ? '' : bottomNav('')}`;
+  if (forced) $app.querySelector('[data-act=logout]').onclick = async () => { await sb.auth.signOut(); };
+  else { bindTopbar(); bindBottomNav(); }
+  const form = document.getElementById('pwForm'), err = document.getElementById('pwErr');
+  form.onsubmit = (e) => { e.preventDefault(); err.textContent = '';
+    const cur = form.cur.value, p1 = form.pw1.value, p2 = form.pw2.value;
+    if (!cur) { err.textContent = t('enterCurrentPw'); form.cur.focus(); return; }
+    if (p1.length < 8) { err.textContent = t('pwRule'); form.pw1.focus(); return; }
+    if (p1 !== p2) { err.textContent = t('pwMismatch'); form.pw2.focus(); return; }
+    busy(form.querySelector('[type=submit]'), async () => {
+      const { error } = await sb.rpc('change_my_password', { p_current: cur, p_new: p1 });
+      if (error) {
+        const m = error.message || '';
+        err.textContent = m.includes('WRONG_PASSWORD') ? t('wrongCurrentPw') : m.includes('SAME_PASSWORD') ? t('samePw')
+          : /change_my_password|function/i.test(m) ? t('pwSqlMissing') : t('error', { m });
+        return;
+      }
+      state.profile.must_change_password = false;
+      toast(t('pwChanged'));
+      if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/';
     });
   };
 }
@@ -670,9 +734,10 @@ async function renderDetail(id) {
 // ───────── Admin ─────────
 async function renderAdmin(tab) {
   const tabs = ['blocs', 'users', 'recipients', 'settings', 'reports', 'export'];
+  const resets = Object.values(state.people || {}).filter((p) => p.reset_requested_at).length;
   $app.innerHTML = topbar({ backTo: '#/', title: t('admin') }) + `<main id="main" class="page wide">
     <div class="row" style="justify-content:flex-end;margin-bottom:8px"><a class="btn" id="driveRoot" href="#" target="_blank" rel="noopener" hidden>${icon('ext')}${esc(t('driveArchive'))}</a></div>
-    <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${icon({ blocs: 'layers', users: 'users', recipients: 'mail', settings: 'sliders', reports: 'file', export: 'download' }[k])}${esc(t(k))}</button>`).join('')}</div>
+    <div class="tabs" role="tablist">${tabs.map((k) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${icon({ blocs: 'layers', users: 'users', recipients: 'mail', settings: 'sliders', reports: 'file', export: 'download' }[k])}${esc(t(k))}${k === 'users' && resets ? ` <span class="count-dot" aria-label="${esc(t('resetCount', { n: resets }))}">${resets}</span>` : ''}</button>`).join('')}</div>
     <section id="pane" role="tabpanel"><p class="muted">…</p></section></main>${bottomNav('admin')}`;
   bindTopbar(); bindBottomNav();
   $app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => (location.hash = `#/admin/${b.dataset.tab}`)));
@@ -803,11 +868,12 @@ async function adminUsers(pane) {
   ]);
   await refreshBlocs();
   state.people = Object.fromEntries((users || []).map((p) => [p.id, p]));
+  (users || []).sort((a, b) => (b.reset_requested_at ? 1 : 0) - (a.reset_requested_at ? 1 : 0));
   const has = (u, b) => (links || []).some((l) => l.user_id === u && l.bloc_id === b);
   const blocChecks = (uid) => state.blocs.map((b) => `<label class="check small"><input type="checkbox" data-link="${uid || ''}" value="${b.id}" ${uid && has(uid, b.id) ? 'checked' : ''}>${esc(b.name)}</label>`).join(' ');
   pane.innerHTML = `<div class="stack">
     ${(users || []).map((u) => `<div class="card stack" data-user="${u.id}">
-      <div class="row"><strong class="grow">${esc(u.username)}</strong>${u.active ? '' : `<span class="badge">${esc(t('active'))}: ✕</span>`}</div>
+      <div class="row" style="flex-wrap:wrap"><strong class="grow">${esc(u.username)}</strong>${u.reset_requested_at ? `<span class="badge warn">${icon('key')}${esc(t('resetBadge', { d: fmtDateTime(u.reset_requested_at) }))}</span>` : ''}${u.must_change_password ? `<span class="badge">${esc(t('mustChangeBadge'))}</span>` : ''}${u.active ? '' : `<span class="badge">${esc(t('active'))}: ✕</span>`}</div>
       <div class="form-grid two">
         <label class="field"><span class="lbl">${esc(t('fullName'))}</span><input class="input" name="full_name" value="${esc(u.full_name)}"></label>
         <label class="field"><span class="lbl">${esc(t('role'))}</span><select class="input" name="role">
@@ -819,7 +885,7 @@ async function adminUsers(pane) {
       <button class="btn primary" data-act="save">${esc(t('save'))}</button>
       <div class="row" style="flex-wrap:wrap;border-top:1px solid var(--border);padding-top:12px">
         <label class="sr" for="pw-${u.id}">${esc(t('newPassword'))}</label>
-        <input id="pw-${u.id}" class="input grow" name="pw" type="password" autocomplete="new-password" placeholder="${esc(t('newPassword'))}" style="min-width:160px">
+        <input id="pw-${u.id}" class="input grow" name="pw" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t(u.id === state.profile.id ? 'newPassword' : 'tempPw'))}" style="min-width:160px">
         <button class="btn" data-act="pw">${esc(t('setPassword'))}</button></div>
     </div>`).join('')}
     <form class="card stack" id="newUser"><h2>${esc(t('add'))} · ${esc(t('users'))}</h2>
@@ -845,7 +911,7 @@ async function adminUsers(pane) {
     card.querySelector('[data-act=pw]').onclick = (e) => busy(e.currentTarget, async () => {
       const pw = card.querySelector('[name=pw]').value;
       const { error } = await sb.rpc('admin_set_password', { p_user: uid, p_password: pw });
-      if (error) return fail(error); card.querySelector('[name=pw]').value = ''; toast(t('passwordSet'));
+      if (error) return fail(error); card.querySelector('[name=pw]').value = ''; toast(t(uid === state.profile.id ? 'passwordSet' : 'tempPwSet')); adminUsers(pane);
     });
   });
   const nf = pane.querySelector('#newUser');
