@@ -54,6 +54,10 @@ Then **Settings → Pages → Source: GitHub Actions**.
 `web/config.js` gets the Project URL and publishable key; pushing to `main` publishes the app at
 `https://<github-user>.github.io/jph-housekeeping/`.
 
+**Own address:** the app is also published at `https://housekeeping.j-maintenance.com` (Cloudflare DNS: CNAME `housekeeping` →
+`<github-user>.github.io`, DNS only; GitHub → Settings → Pages → Custom domain, then Enforce HTTPS). The old github.io link
+forwards to it. The Drive viewer Edge Function (`supabase/functions/drive-file`) accepts both addresses (`ALLOWED_ORIGINS`).
+
 ## 6. First use
 1. Open the app link on your phone, sign in with the admin login.
 2. **Admin → Blocs**: for each Bloc, move the map over the Bloc and tap **Use current map view as Bloc centre**.

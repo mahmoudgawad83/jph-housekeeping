@@ -10,14 +10,18 @@
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
-const ALLOWED_ORIGIN = 'https://mahmoudgawad83.github.io';
-const cors = {
-  'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Expose-Headers': 'content-disposition, content-type',
+// Addresses the app is published at (the custom domain and the original GitHub Pages one).
+const ALLOWED_ORIGINS = ['https://housekeeping.j-maintenance.com', 'https://mahmoudgawad83.github.io'];
+const corsFor = (req: Request) => {
+  const o = req.headers.get('origin') ?? '';
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(o) ? o : ALLOWED_ORIGINS[0],
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Expose-Headers': 'content-disposition, content-type',
+    'Vary': 'Origin',
+  };
 };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'content-type': 'application/json' } });
 const ID = /^[A-Za-z0-9_-]{10,200}$/;
 
 let cachedToken: { value: string; until: number } | null = null;
@@ -37,6 +41,8 @@ async function googleToken(): Promise<string> {
 }
 
 Deno.serve(async (req) => {
+  const cors = corsFor(req);
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'content-type': 'application/json' } });
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
     // 1. Who is asking? Must be a signed-in, active ADMIN of the app.

@@ -77,3 +77,6 @@ Build and deploy it end to end: create the repo, push code, set up hosting, data
 - A database trigger keeps at least one active admin (refuses deleting/demoting/deactivating the last one). Publishing the app and re-running the SQL scripts never change users, roles or passwords.
 - Statistics page (bottom bar): per Bloc or "All my Blocs", Today / 7 / 30 days — KPIs, median time to close, trend, by category, by severity, top areas, by Bloc; supervisor activity for admins only. Data limited to the user's Blocs by row-level security.
 - Passwords: Menu › Change password (current + new ×2, `change_my_password`); login page "Forgot password?" sends a request (`request_password_reset`, never reveals if the username exists, 10-min per user / 30-per-hour limit) shown as a badge in Admin › Users; a password set by an admin (or a new user) is temporary: `must_change_password` forces the user to choose their own at next sign-in. SQL: `supabase/password-reset.sql`.
+- Own domain (Dec 2026): the app is at `https://housekeeping.j-maintenance.com` (GitHub Pages custom domain, Cloudflare DNS). The `drive-file`
+  Edge Function allows both that origin and the github.io one (`ALLOWED_ORIGINS`); redeploy it in Supabase after changing it. The hub page
+  `j-maintenance.com` (repo j-maintenance-home) links to it.
